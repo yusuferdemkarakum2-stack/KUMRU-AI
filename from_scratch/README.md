@@ -12,6 +12,17 @@ Bu klasör, hazır bir temel model kullanmadan geliştirilen deneysel Yusuf AI'n
 
 **Önemli ayrım:** Bilgi hafızasına yeni kelime eklemek, Transformer'ın sinir ağı ağırlıklarını yeniden eğitmek değildir. Hafıza yeni bilgiyi hemen saklayıp aratır; modelin gerçek ağırlıklarını eğitmek ayrı ve GPU/veri gerektiren bir işlemdir. Sistem her yeni bilgiyi otomatik olarak doğru kabul etmez; kaynak ve güven bilgisi tutar.
 
+## Yusuf AI sohbet botu
+Yerel sohbeti başlat:
+```bash
+python chat_cli.py
+```
+Eğitilmiş Transformer ağırlıkları hazırsa:
+```bash
+python chat_cli.py --model-dir runs/yusuf-ai
+```
+Sistem önce kayıtlı bilgi tabanında yanıt arar; bulamazsa yüklenmiş eğitilmiş Transformer'ı kullanır. Henüz eğitilmiş model yoksa bilmediğini açıkça söyler.
+
 ## Bilgi hafızasını kullanma
 ```bash
 cd from_scratch
@@ -45,13 +56,13 @@ Eğitim metni kullanım/lisans koşulları uygun olmalı. İlk model küçük bi
 
 ## Model ZIP paketi
 ```bash
-python package.py --run-dir runs/yusuf-ai --output YUSUF-AI.zip
+python package.py --run-dir runs/yusuf-ai --output YUSUF-AI.zip --knowledge knowledge.json
 ```
 Şu anki ZIP paketleyici Transformer ağırlıkları içindir; Android ve Termux'ta doğrudan çalıştırılabilir ortak motor henüz tamamlanmadı. Android için uyumlu çıkarım biçimi ve çalışma motoru sonraki aşamadır.
 
 ## Testler
 ```bash
-python -m unittest test_knowledge.py -v
+python -m unittest discover -v
 ```
 
 ## Dosyalar
@@ -60,5 +71,7 @@ python -m unittest test_knowledge.py -v
 - memory.py: kullanıcı onaylı kişisel bellek.
 - knowledge.py: kelime/anlam/ilişki bilgi tabanı ve ZIP yedeği.
 - knowledge_cli.py: Türkçe komut satırı arayüzü.
-- test_knowledge.py: bilgi tabanı testleri.
+- assistant.py ve chat_cli.py: bilgi tabanlı sohbet motoru ve Türkçe terminal arayüzü.
+- runtime.py: eğitilmiş Transformer checkpoint yükleyicisi.
+- test_knowledge.py ve test_assistant.py: otomatik testler.
 - package.py: model ZIP paketleyici.
