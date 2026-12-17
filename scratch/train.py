@@ -1,56 +1,88 @@
-"""Train YusufGPT from random initialization on the project's own text corpus."""
-import json
+"""Train the tiny YusufGPT prototype from random initialization.
+
+Run from the repository root:
+    python scratch/prepare_data.py
+    python scratch/train.py
+
+This character-level model is an architecture smoke test, not a capable assistant.
+"""
 import os
 import random
+from pathlib import Path
+
 import torch
+
 from model import YusufGPT
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA_PATH = os.path.join(ROOT, "training", "seed.jsonl")
-OUT_DIR = os.path.join(ROOT, "scratch", "output")
-os.makedirs(OUT_DIR, exist_ok=True)
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "scratch" / "data"
+TRAIN_PATH = DATA_DIR / "train.txt"
+VAL_PATH = DATA_DIR / "val.txt"
+OUT_DIR = ROOT / "scratch" / "output"
 
-BLOCK_SIZE = 128
-BATCH_SIZE = 16
-STEPS = 2000
-EVAL_INTERVAL = 200
-LEARNING_RATE = 3e-4
+BLOCK_SIZE = int(os.getenv("BLOCK_SIZE", "128"))
+BATCH_SIZE = int(os.getenv("BATCH_SIZE", "8"))
+STEPS = int(os.getenv("STEPS", "500"))
+EVAL_INTERVAL = int(os.getenv("EVAL_INTERVAL", "100"))
+LEARNING_RATE = float(os.getenv("LEARNING_RATE", "0.0003"))
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+
 torch.manual_seed(42)
 random.seed(42)
 
-def read_corpus():
-    texts = []
-    with open(DATA_PATH, encoding="utf-8") as f:
-        for line in f:
-            item = json.loads(line)
-            for message in item.get("messages", []):
-                if message.get("role") in ("user", "assistant"):
-                    texts.append(message.get("content", ""))
-    if not texts:
-        raise RuntimeError("No training text found in seed.jsonl")
-    return "\n".join(texts)
 
-text = read_corpus()
-alphabet = sorted(set(text))
-stoi = {ch: i for i, ch in enumerate(alphabet)}
-itos = {i: ch for ch, i in stoi.items()}
-data = torch.tensor([stoi[ch] for ch in text], dtype=torch.long)
-split = max(1, int(0.9 * len(data)))
-train_data, val_data = data[:split], data[split:]
-if len(val_data) <= BLOCK_SIZE:
-    val_data = train_data
+def read_text(path):
+    if not path.exists():
+        raise FileNotFoundError(
+            f"{path} not found. First run: python scratch/prepare_data.py"
+        )
+    return path.read_text(encoding="utf-8")
+
+
+train_text = read_text(TRAIN_PATH)
+val_text = read_text(VAL_PATH)
+all_text = train_text + val_text
+alphabet = sorted(set(all_text))
+stoi = {ch: index for index, ch in enumerate(alphabet)}
+itos = {index: ch for ch, index in stoi.items()}
+
+train_data = torch.tensor([stoi[ch] for ch in train_text], dtype=torch.long)
+val_data = torch.tensor([stoi[ch] for ch in val_text], dtype=torch.long)
+
+if len(train_data) <= BLOCK_SIZE + 1:
+    raise RuntimeError(
+        f"Eğitim metni çok kısa ({len(train_data)} karakter). "
+        f"BLOCK_SIZE={BLOCK_SIZE}; daha fazla izinli veri ekleyin "
+        "veya yalnızca deneme için BLOCK_SIZE değerini küçültün."
+    )
+
 
 def get_batch(source):
     if len(source) <= BLOCK_SIZE + 1:
-        source = train_data
+        raise RuntimeError(
+            "Doğrulama verisi batch üretmek için kısa. "
+            "Daha fazla veri ekleyin veya VAL_RATIO ayarını değiştirin."
+        )
     starts = torch.randint(0, len(source) - BLOCK_SIZE - 1, (BATCH_SIZE,))
     x = torch.stack([source[i:i + BLOCK_SIZE] for i in starts])
     y = torch.stack([source[i + 1:i + BLOCK_SIZE + 1] for i in starts])
     return x.to(DEVICE), y.to(DEVICE)
 
-model = YusufGPT(vocab_size=len(alphabet), block_size=BLOCK_SIZE).to(DEVICE)
+
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+model = YusufGPT(
+    vocab_size=len(alphabet),
+    block_size=BLOCK_SIZE,
+    n_embd=128,
+    n_head=4,
+    n_layer=4,
+).to(DEVICE)
 optimizer = torch.optim.AdamW(model.parameters(), lr=LEARNING_RATE)
+
+print(f"Cihaz: {DEVICE}")
+print(f"Karakter sözlüğü: {len(alphabet)}")
+print(f"Eğitim/doğrulama: {len(train_data)}/{len(val_data)} karakter")
+print(f"Adım: {STEPS}")
 
 for step in range(STEPS):
     model.train()
@@ -66,14 +98,24 @@ for step in range(STEPS):
         with torch.no_grad():
             vx, vy = get_batch(val_data)
             _, val_loss = model(vx, vy)
-        print(f"step {step}: train={loss.item():.4f}, val={val_loss.item():.4f}")
+        print(
+            f"adım {step}: eğitim={loss.item():.4f}, "
+            f"doğrulama={val_loss.item():.4f}"
+        )
 
 checkpoint = {
     "model_state": model.state_dict(),
     "stoi": stoi,
     "itos": itos,
-    "config": {"vocab_size": len(alphabet), "block_size": BLOCK_SIZE,
-               "n_embd": 128, "n_head": 4, "n_layer": 4},
+    "config": {
+        "vocab_size": len(alphabet),
+        "block_size": BLOCK_SIZE,
+        "n_embd": 128,
+        "n_head": 4,
+        "n_layer": 4,
+    },
+    "training_note": "Tiny character-level prototype; not production-ready.",
 }
-torch.save(checkpoint, os.path.join(OUT_DIR, "yusuf_gpt.pt"))
-print("Saved scratch model. This is a tiny research prototype, not a capable assistant yet.")
+checkpoint_path = OUT_DIR / "yusuf_gpt.pt"
+torch.save(checkpoint, checkpoint_path)
+print(f"Kontrol noktası kaydedildi: {checkpoint_path}")
