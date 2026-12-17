@@ -64,3 +64,27 @@ class YusufTransformer(nn.Module):
         positions = torch.arange(length, device=input_ids.device)
         x = self.token(input_ids) + self.position(positions)[None, :, :]
         return self.lm_head(self.norm(self.blocks(x)))
+
+    @torch.no_grad()
+    def generate(self, input_ids, max_new_tokens=80, temperature=0.8,
+                 top_k=40, eos_token_id=None):
+        """Autoregressive sampling for a trained checkpoint."""
+        if temperature <= 0:
+            raise ValueError("temperature must be greater than zero")
+        was_training = self.training
+        self.eval()
+        result = input_ids
+        for _ in range(max_new_tokens):
+            context = result[:, -self.max_seq_len:]
+            logits = self(context)[:, -1, :] / temperature
+            if top_k and top_k > 0:
+                k = min(int(top_k), logits.size(-1))
+                threshold = torch.topk(logits, k, dim=-1).values[:, -1, None]
+                logits = logits.masked_fill(logits < threshold, float("-inf"))
+            probabilities = torch.softmax(logits, dim=-1)
+            next_token = torch.multinomial(probabilities, num_samples=1)
+            result = torch.cat((result, next_token), dim=1)
+            if eos_token_id is not None and bool((next_token == eos_token_id).all()):
+                break
+        self.train(was_training)
+        return result
