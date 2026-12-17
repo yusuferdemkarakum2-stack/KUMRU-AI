@@ -1,11 +1,20 @@
-"""Interactive Yusuf AI knowledge-grounded chat."""
+"""Interactive Yusuf AI chat with optional trained model runtime."""
+import argparse
 from knowledge import KnowledgeBase
 from assistant import YusufAssistant
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-dir", help="Optional directory containing trained weights/config/tokenizer")
+    args = parser.parse_args()
     kb = KnowledgeBase("knowledge.json")
-    bot = YusufAssistant(kb)
+    runtime = None
+    if args.model_dir:
+        from runtime import YusufRuntime
+        runtime = YusufRuntime(args.model_dir)
+        print("Eğitilmiş Transformer yüklendi.")
+    bot = YusufAssistant(kb, language_model=runtime)
     print("Yusuf AI — yerel bilgi sohbeti")
     print("Komutlar: /q çıkış | /help yardım | öğret | kelime | anlam | kategori | ilişki1,ilişki2")
     while True:
