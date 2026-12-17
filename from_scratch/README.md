@@ -1,38 +1,64 @@
-# Yusuf AI — sıfırdan Transformer
+# Yusuf AI — sıfırdan Transformer ve öğrenen bilgi hafızası
 
-Bu klasör, hazır bir temel model kullanmadan eğitilecek deneysel Yusuf AI Transformer'ının ilk geliştirme iskeletidir.
+Bu klasör, hazır bir temel model kullanmadan geliştirilen deneysel Yusuf AI'nın ilk iskeletidir.
 
-## Tasarım kararları
-- Mimari: decoder-only Transformer (GPT tarzı).
-- Başlangıç: rastgele ağırlıklar; Qwen/Llama veya başka hazır model ağırlığı yüklenmez.
-- Bellek: kullanıcı onayıyla kaydedilen bilgiler, sohbet geçmişinden ayrı JSON kayıtlarıdır.
-- Taşınabilirlik: model dosyaları + tokenizer + config + isteğe bağlı bellek yedeği tek ZIP paketine alınır.
-- Hedef çalışma ortamları: Termux ve daha sonra Kotlin Android uygulaması. Aynı ZIP şeması kullanılacak; her ortam için uygun çalışma motoru gerekir.
+## Tasarım
+- Model: rastgele ağırlıklarla başlayan decoder-only Transformer.
+- Bilgi hafızası: kelime, anlam, kategori ve ilişkileri yerel JSON dosyasında saklar.
+- Öğrenme akışı: kullanıcı yeni bir bilgi öğretir; sistem bunu kaydeder ve sonraki aramalarda kullanır.
+- Kaynak/güven: her bilgi kaydında kaynak ve 0–1 arası güven değeri bulunur.
+- Taşınabilirlik: bilgi hafızası ZIP olarak dışa/içe aktarılabilir.
+- Hedefler: Termux ve ileride Kotlin Android uygulaması.
 
-## Önemli gerçekler
-İlk sürüm bir araştırma/prototiptir; büyük bir sohbet modelinin kalitesinde değildir. Sıfırdan anlamlı bir dil modeli için çok daha büyük ve lisansı uygun Türkçe/çok dilli metin verisi, GPU eğitimi, değerlendirme ve güvenlik testleri gerekir. 6 GB RAM'li Android telefon eğitim için değil, küçük ve kuantize edilmiş model çıkarımı için hedeflenir.
+**Önemli ayrım:** Bilgi hafızasına yeni kelime eklemek, Transformer'ın sinir ağı ağırlıklarını yeniden eğitmek değildir. Hafıza yeni bilgiyi hemen saklayıp aratır; modelin gerçek ağırlıklarını eğitmek ayrı ve GPU/veri gerektiren bir işlemdir. Sistem her yeni bilgiyi otomatik olarak doğru kabul etmez; kaynak ve güven bilgisi tutar.
 
-## Dosyalar
-- `model.py`: küçük decoder-only Transformer.
-- `train.py`: tokenizer ve rastgele başlatılmış ağırlıklarla eğitim; GPU varsa kullanır.
-- `memory.py`: açık kullanıcı onayıyla kişisel bilgi belleği ve JSON dışa/içe aktarma.
-- `package.py`: model + tokenizer + config + isteğe bağlı bellek yedeğini ZIP'e koyar.
+## Bilgi hafızasını kullanma
+```bash
+cd from_scratch
+python knowledge_cli.py
+```
+Öğretme örneği: `öğret | elma | Bir meyve | biyoloji | meyve,bitki`
+Sorma örneği: `anlam | elma`
+Programı kapatıp açınca bilgiler knowledge.json dosyasında kalır.
 
-## Eğitim
+## Python arayüzü
+```python
+from knowledge import KnowledgeBase
+kb = KnowledgeBase('knowledge.json')
+kb.teach('Ankara', "Türkiye'nin başkenti", category='coğrafya',
+         relations=['Türkiye', 'başkent'], source='kullanıcı',
+         confidence=0.9, consent=True)
+print(kb.explain('ankara'))
+print(kb.related('Ankara'))
+kb.export_zip('YUSUF-BILGI.zip')
+```
+ZIP içe aktarma açık onay ister: `kb.import_zip('YUSUF-BILGI.zip', consent=True)`.
+ZIP içeriğini paylaşmadan önce kontrol et; kişisel bilgiler içerebilir.
+
+## Transformer eğitimi
 GPU'lu bir Python ortamında:
 ```bash
-pip install -r from_scratch/requirements.txt
-python from_scratch/train.py --text training_corpus.txt --out runs/yusuf-ai
+pip install -r requirements.txt
+python train.py --text training_corpus.txt --out runs/yusuf-ai
 ```
-Eğitim metni kullanıcı tarafından sağlanmalı veya kullanım/lisans koşulları uygun kaynaklardan hazırlanmalıdır. Bu ilk iskelet, sohbet kalitesini garanti etmez.
+Eğitim metni kullanım/lisans koşulları uygun olmalı. İlk model küçük bir deneysel prototiptir; büyük sohbet modelleriyle aynı kalitede değildir. 6 GB RAM'li Android cihaz eğitim için değil, küçük model çıkarımı için hedeflenir.
 
-## ZIP üretme
+## Model ZIP paketi
 ```bash
-python from_scratch/package.py --run-dir runs/yusuf-ai --output YUSUF-AI.zip
+python package.py --run-dir runs/yusuf-ai --output YUSUF-AI.zip
 ```
-Bellek yedeği yalnızca kullanıcı açıkça isterse eklenir:
+Şu anki ZIP paketleyici Transformer ağırlıkları içindir; Android ve Termux'ta doğrudan çalıştırılabilir ortak motor henüz tamamlanmadı. Android için uyumlu çıkarım biçimi ve çalışma motoru sonraki aşamadır.
+
+## Testler
 ```bash
-python from_scratch/package.py --run-dir runs/yusuf-ai --output YUSUF-AI.zip --memory memory/knowledge.json
+python -m unittest test_knowledge.py -v
 ```
 
-ZIP içine kişisel bellek eklemek hassas bilgiler içerebilir. Paylaşmadan önce içeriğini kontrol edin. Model paketi ile kişisel bellek yedeğini ayrı tutmak daha güvenlidir.
+## Dosyalar
+- model.py: küçük decoder-only Transformer.
+- train.py: tokenizer ve rastgele başlatılmış ağırlıklarla eğitim.
+- memory.py: kullanıcı onaylı kişisel bellek.
+- knowledge.py: kelime/anlam/ilişki bilgi tabanı ve ZIP yedeği.
+- knowledge_cli.py: Türkçe komut satırı arayüzü.
+- test_knowledge.py: bilgi tabanı testleri.
+- package.py: model ZIP paketleyici.
