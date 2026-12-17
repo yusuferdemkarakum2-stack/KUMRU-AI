@@ -10,7 +10,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--run-dir", required=True)
     parser.add_argument("--output", default="YUSUF-AI.zip")
-    parser.add_argument("--memory", help="Optional user-approved JSON memory backup")
+    parser.add_argument("--memory", help="Optional user-approved personal-memory JSON backup")
+    parser.add_argument("--knowledge", help="Optional user-approved semantic knowledge JSON backup")
     args = parser.parse_args()
 
     run_dir = Path(args.run_dir)
@@ -36,7 +37,12 @@ def main():
             memory_path = Path(args.memory)
             if not memory_path.is_file():
                 raise SystemExit("Memory file not found")
-            archive.write(memory_path, arcname="memory/knowledge.json")
+            archive.write(memory_path, arcname="memory/personal-memory.json")
+        if args.knowledge:
+            knowledge_path = Path(args.knowledge)
+            if not knowledge_path.is_file():
+                raise SystemExit("Knowledge file not found")
+            archive.write(knowledge_path, arcname="knowledge/knowledge.json")
         archive.writestr("PACKAGE.json", json.dumps({
             "format": "yusuf-ai-zip",
             "format_version": 1,
