@@ -1,34 +1,45 @@
-# Yusuf AI — from-scratch prototype
+# Yusuf AI — sıfırdan model prototipi
 
-This folder defines a small decoder-only Transformer initialized with random
-weights. It does not download or depend on Kumru or another pretrained model.
+Bu klasör, rastgele başlatılan küçük bir decoder-only Transformer içerir.
+Kumru veya başka bir önceden eğitilmiş modelin ağırlıklarını kullanmaz.
 
-## Run
+## Eğitim öncesi hazırlık
 
-Python 3.10+ and PyTorch are required.
+Depo kök dizininde:
 
 ```bash
-pip install torch
+python -m pip install torch
+python scratch/prepare_data.py
 python scratch/train.py
 ```
 
-The script reads `training/seed.jsonl` and writes
-`scratch/output/yusuf_gpt.pt`. It uses CUDA when available and otherwise CPU.
-The default configuration is intentionally tiny for an architecture smoke test.
+İlk komut JSONL konuşmalarını doğrular, boş/tekrarlı örnekleri ayıklar ve
+`scratch/data/train.txt` ile `scratch/data/val.txt` dosyalarını üretir.
+İkinci komut küçük prototipi rastgele ağırlıklardan eğitir ve
+`scratch/output/yusuf_gpt.pt` kontrol noktasını kaydeder.
 
-## Important limitations
+Eğitim ayarları ortam değişkenleriyle değiştirilebilir:
+`STEPS`, `BLOCK_SIZE`, `BATCH_SIZE`, `EVAL_INTERVAL`,
+`LEARNING_RATE`.
 
-- The current seed corpus is far too small to teach useful language ability.
-- Character-level tokenization and a short context are for a proof of concept.
-- A useful model from random initialization needs a much larger, legally usable,
-  carefully filtered corpus and substantial compute.
-- This script has not been run and no trained checkpoint exists yet.
-- The prototype is not GGUF-compatible yet; tokenizer/export work comes later.
+## Şu anki durum ve sınırlar
 
-## Safety behavior research
+- Eğitim hattı hazırlandı; eğitim henüz çalıştırılmadı.
+- Mevcut seed veri kümesi çok küçüktür. İlk eğitim yalnızca kodun çalıştığını
+  kontrol eder; akıllı veya genel amaçlı Türkçe asistan üretmez.
+- Model karakter tabanlı tokenizer ve 128 tokenlık kısa bağlam kullanan
+  deneysel bir prototiptir.
+- Gerçek model için çok daha büyük, kaliteli, izinli ve temiz bir veri kümesi
+  ile ciddi hesaplama kaynağı gerekir. 6 GB RAM'li Android telefonda anlamlı
+  sıfırdan LLM eğitimi gerçekçi değildir.
+- Bu sürüm GGUF değildir ve Pocket AI ile doğrudan kullanılamaz.
+- Kaynakların lisanslarını `SOURCES.md` içinde kaydedin; kişisel veya gizli
+  verileri veri kümesine koymayın.
 
-The project may study refusal behavior and response style using safe evaluation
-examples. It will not train the model to facilitate malware, credential theft,
-covert surveillance, unauthorized access, or evasion. "Abliterated" is not a
-technical guarantee of capability or quality; this project prioritizes a useful,
-transparent assistant with defensive cybersecurity support.
+## Davranış araştırması
+
+Gereksiz retleri azaltma ve cevap tarzını değerlendirme çalışmaları yapılabilir.
+Bu çalışma zararlı yazılım, kimlik bilgisi hırsızlığı, gizli gözetim, izinsiz
+erişim veya güvenlik önlemlerini aşma faaliyetlerini kolaylaştıracak şekilde
+eğitim vermeyi kapsamaz. "Abliteration" tek başına bilgi, doğruluk veya model
+kalitesi kazandırmaz.
