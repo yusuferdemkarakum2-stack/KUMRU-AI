@@ -1,0 +1,23 @@
+name: Yusuf AI knowledge tests
+
+on:
+  push:
+    paths:
+      - "from_scratch/**"
+      - ".github/workflows/yusuf-ai-tests.yml"
+  pull_request:
+    paths:
+      - "from_scratch/**"
+      - ".github/workflows/yusuf-ai-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run knowledge tests
+        working-directory: from_scratch
+        run: python -m unittest test_knowledge.py -v
