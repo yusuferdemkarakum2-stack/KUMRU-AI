@@ -1,0 +1,26 @@
+name: Validate Yusuf AI training data
+
+on:
+  push:
+    paths:
+      - "training/**"
+      - ".github/workflows/validate-training-data.yml"
+  pull_request:
+    paths:
+      - "training/**"
+      - ".github/workflows/validate-training-data.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate JSONL dataset
+        run: python training/lora/validate_dataset.py --data training/seed.jsonl --min-examples 20
+      - name: Check Python syntax
+        run: python -m py_compile training/lora/train.py training/lora/merge_adapter.py training/lora/validate_dataset.py
