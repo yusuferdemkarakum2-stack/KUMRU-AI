@@ -41,6 +41,12 @@ def main():
     parser.add_argument("--heads", type=int, default=8)
     args = parser.parse_args()
 
+    if min(args.steps, args.seq_len, args.batch_size, args.vocab_size,
+           args.dim, args.layers, args.heads) <= 0:
+        raise SystemExit("All numeric training options must be positive.")
+    if args.dim % args.heads:
+        raise SystemExit("--dim must be divisible by --heads.")
+
     text = Path(args.text).read_text(encoding="utf-8")
     if len(text) < 10000:
         raise SystemExit("Training corpus is too small; provide a larger, licensed UTF-8 corpus.")
@@ -56,11 +62,10 @@ def main():
     tokenizer.save(os.path.join(args.out, "tokenizer.json"))
     ids = tokenizer.encode(text).ids
     dataset = TokenDataset(ids, args.seq_len)
-    if len(dataset) < 2:
-        raise SystemExit("Not enough tokenized data for training.")
-    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=True, drop_last=True)
-    if len(loader) == 0:
-        raise SystemExit("Increase corpus size or reduce batch-size/seq-len.")
+    if len(dataset) < 1:
+        raise SystemExit("Not enough tokenized data; increase corpus size or reduce --seq-len.")
+    # Keep the final partial batch so small corpora do not produce an empty loader.
+    loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=True, drop_last=False)
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model = YusufTransformer(
