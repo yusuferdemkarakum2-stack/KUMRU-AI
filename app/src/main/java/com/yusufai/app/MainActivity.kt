@@ -3,6 +3,7 @@ package com.yusufai.app
 import android.app.Activity
 import android.os.Bundle
 import android.net.Uri
+import android.content.Intent
 import android.graphics.Typeface
 import android.widget.*
 import org.json.JSONArray
@@ -20,14 +21,38 @@ class MainActivity : Activity() {
     private lateinit var counter: TextView
     private val prefs by lazy { getSharedPreferences("yusuf_ai", MODE_PRIVATE) }
 
-    private val openZip = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
-        if (it != null) readZip(it)
+    private val requestOpenZip = 1001
+    private val requestSaveZip = 1002
+    private val requestOpenText = 1003
+
+    private fun pickDocument(request: Int, mime: String, extraTypes: Array<String>? = null) {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = mime
+            if (extraTypes != null) putExtra(Intent.EXTRA_MIME_TYPES, extraTypes)
+        }
+        startActivityForResult(intent, request)
     }
-    private val saveZip = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/zip")) {
-        if (it != null) writeZip(it)
+
+    private fun createZipDocument() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "YUSUF-AI-BILGI.zip")
+        }
+        startActivityForResult(intent, requestSaveZip)
     }
-    private val openText = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) {
-        if (it != null) readText(it)
+
+    @Deprecated("Legacy Activity result API is used to avoid extra AndroidX dependencies.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, dataIntent: Intent?) {
+        super.onActivityResult(requestCode, resultCode, dataIntent)
+        if (resultCode != RESULT_OK) return
+        val uri = dataIntent?.data ?: return
+        when (requestCode) {
+            requestOpenZip -> readZip(uri)
+            requestSaveZip -> writeZip(uri)
+            requestOpenText -> readText(uri)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,15 +93,15 @@ class MainActivity : Activity() {
         row1.addView(button("Gönder") { send() }, LinearLayout.LayoutParams(0, -2, 1f))
         row1.addView(button("Öğret") { teach() }, LinearLayout.LayoutParams(0, -2, 1f))
         val row2 = LinearLayout(this)
-        row2.addView(button("ZIP aç") { openZip.launch(arrayOf("application/zip", "application/octet-stream")) }, LinearLayout.LayoutParams(0, -2, 1f))
-        row2.addView(button("ZIP kaydet") { saveZip.launch("YUSUF-AI-BILGI.zip") }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(button("ZIP aç") { pickDocument(requestOpenZip, "*/*", arrayOf("application/zip", "application/octet-stream")) }, LinearLayout.LayoutParams(0, -2, 1f))
+        row2.addView(button("ZIP kaydet") { createZipDocument() }, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(title)
         root.addView(counter)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(input)
         root.addView(row1)
         root.addView(row2)
-        root.addView(button("Metin dosyası ekle") { openText.launch(arrayOf("text/plain", "text/markdown", "application/octet-stream")) })
+        root.addView(button("Metin dosyası ekle") { pickDocument(requestOpenText, "*/*", arrayOf("text/plain", "text/markdown", "application/octet-stream")) })
         setContentView(root)
         add("Yusuf AI", "Merhaba! Bana kelime öğretebilir, kayıtlı bilgilerimi sorabilir ve ZIP yedeği alabilirsin.")
         add("Bilgi", "Bu ilk APK yerel bilgi sohbetini çalıştırır. Transformer ağırlıklarını Android'de çalıştıran motor henüz eklenmedi.")
