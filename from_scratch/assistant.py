@@ -10,8 +10,9 @@ from knowledge import KnowledgeBase, normalize_term
 
 
 class YusufAssistant:
-    def __init__(self, knowledge: KnowledgeBase | None = None) -> None:
+    def __init__(self, knowledge: KnowledgeBase | None = None, language_model=None) -> None:
         self.knowledge = knowledge or KnowledgeBase()
+        self.language_model = language_model
 
     @staticmethod
     def _tokens(text: str) -> set[str]:
@@ -61,10 +62,14 @@ class YusufAssistant:
                 f"- {item['term']}: {item['meaning']}" for item in best
             )
 
+        if self.language_model is not None:
+            generated = self.language_model.generate(question)
+            if generated:
+                return generated
         return (
             "Bu konuda henüz kayıtlı bilgim yok. Bana güvenilir bir açıklama "
             "öğretebilirsin: öğret | kelime | anlam | kategori | ilişkiler. "
-            "Şu anki sürüm genel sohbet için eğitilmiş bir dil modeli değildir."
+            "Eğitilmiş bir model klasörü yüklenirse serbest metin üretimi de açılır."
         )
 
     @staticmethod
