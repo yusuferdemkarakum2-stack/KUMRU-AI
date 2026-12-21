@@ -1,0 +1,47 @@
+name: Continue Yusuf AI Training (CPU)
+on:
+  workflow_dispatch:
+    inputs:
+      checkpoint_run_id:
+        description: "İlk eğitimin başarılı Actions Run ID numarası"
+        required: true
+        type: string
+      steps:
+        description: "Ek eğitim adımı"
+        required: true
+        default: "500"
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: training/from_scratch/requirements.txt
+      - name: Download previous checkpoint
+        uses: actions/download-artifact@v4
+        with:
+          name: yusuf-ai-10m-cpu
+          run-id: ${{ inputs.checkpoint_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: training/input
+      - name: Install CPU PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
+      - name: Continue training on CPU
+        run: python training/from_scratch/train.py --steps "${{ inputs.steps }}" --resume training/input/yusuf_ai.pt
+      - name: Upload improved checkpoint
+        uses: actions/upload-artifact@v4
+        with:
+          name: yusuf-ai-10m-continued
+          path: training/output/yusuf-ai-10m/
+          if-no-files-found: error
+          retention-days: 30
