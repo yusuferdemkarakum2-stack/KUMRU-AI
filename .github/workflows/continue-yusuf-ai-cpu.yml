@@ -7,9 +7,9 @@ on:
         required: true
         type: string
       steps:
-        description: "Ek eğitim adımı"
+        description: "800 mevcut adıma eklenir; 3000 toplam için 2200 gir"
         required: true
-        default: "500"
+        default: "2200"
         type: string
 permissions:
   contents: read
