@@ -34,6 +34,7 @@ def main():
     prefix = "Kullanıcı: " + args.prompt.strip() + "\nYusuf AI:"
     ids = [stoi.get(ch, stoi["<unk>"]) for ch in prefix]
     generated = []
+    id_to_char = {value: token for token, value in stoi.items() if len(token) == 1}
     with torch.no_grad():
         for _ in range(args.max_new_tokens):
             context = torch.tensor([ids[-cfg["max_seq"]:]], dtype=torch.long)
@@ -53,8 +54,7 @@ def main():
             ids.append(next_id)
             if next_id in (stoi.get("\n", -1), stoi["<eos>"]):
                 break
-            # Reverse lookup is safe because character IDs are unique.
-            ch = next((token for token, value in stoi.items() if len(token) == 1 and value == next_id), "")
+            ch = id_to_char.get(next_id, "")
             generated.append(ch)
     print("Yusuf AI:", "".join(generated).strip())
 
