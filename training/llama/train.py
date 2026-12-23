@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 import sentencepiece as spm
-from transformers import LlamaConfig, LlamaForCausalLM, LlamaTokenizerFast
+from transformers import LlamaConfig, LlamaForCausalLM, LlamaTokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "training/output/yusuf-ai-pocket-ai"
@@ -50,7 +50,7 @@ def train_tokenizer(pairs, vocab_size):
         pad_id=3,
         hard_vocab_limit=False,
     )
-    return LlamaTokenizerFast(
+    return LlamaTokenizer(
         vocab_file=model_prefix + ".model",
         bos_token="<s>",
         eos_token="</s>",
