@@ -31,7 +31,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
-          pip install transformers==4.48.3 tokenizers==0.21.0 safetensors sentencepiece numpy gguf
+          pip install transformers==4.48.3 tokenizers==0.21.0 safetensors sentencepiece protobuf==5.29.3 numpy gguf
+
+      - name: Verify required tokenizer and converter dependencies
+        run: |
+          python -c "import google.protobuf, sentencepiece, transformers; print('protobuf', google.protobuf.__version__); print('sentencepiece', sentencepiece.__version__); print('transformers', transformers.__version__)"
 
       - name: Train Llama-compatible Yusuf AI from random initialization
         run: |
