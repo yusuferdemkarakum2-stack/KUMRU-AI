@@ -1,10 +1,10 @@
-name: Train Yusuf AI 10M (CPU)
+name: Train Yusuf AI Llama + Pocket AI GGUF (CPU)
 
 on:
   workflow_dispatch:
     inputs:
       steps:
-        description: "Eğitim adımı (önerilen 3000)"
+        description: "CPU eğitim adımı (ilk test için 300, normal deneme için 3000)"
         required: true
         default: "3000"
         type: string
@@ -13,36 +13,70 @@ permissions:
   contents: read
 
 jobs:
-  train:
+  train-and-export:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
-      - name: Checkout
+      - name: Checkout Yusuf AI
         uses: actions/checkout@v4
+
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
           cache-dependency-path: training/from_scratch/requirements.txt
-      - name: Install CPU PyTorch
+
+      - name: Install training and conversion packages
         run: |
           python -m pip install --upgrade pip
           pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1
-      - name: Train supervised Yusuf AI from random initialization on CPU
+          pip install transformers==4.48.3 tokenizers==0.21.0 safetensors sentencepiece numpy gguf
+
+      - name: Train Llama-compatible Yusuf AI from random initialization
         run: |
-          python training/from_scratch/train.py --steps "${{ inputs.steps }}"
-      - name: Smoke test Turkish responses
+          python training/llama/train.py --steps "${{ inputs.steps }}"
+
+      - name: Test Hugging Face model
         run: |
-          OUT="training/output/yusuf-ai-10m/sample_responses.txt"
-          python training/from_scratch/generate.py --prompt "Merhaba!" --greedy >> "$OUT"
-          python training/from_scratch/generate.py --prompt "CPU nedir?" --greedy >> "$OUT"
-          python training/from_scratch/generate.py --prompt "2 + 2 kaç eder?" --greedy >> "$OUT"
-          python training/from_scratch/generate.py --prompt "Python'da fonksiyon nasıl tanımlanır?" --greedy >> "$OUT"
-      - name: Upload model checkpoint
+          python training/llama/generate.py --prompt "Merhaba, nasılsın?"
+          python training/llama/generate.py --prompt "Python nedir?"
+
+      - name: Get llama.cpp
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
+          pip install -e ./llama.cpp/gguf-py
+
+      - name: Convert Hugging Face Llama model to GGUF
+        run: |
+          python llama.cpp/convert_hf_to_gguf.py training/output/yusuf-ai-pocket-ai \
+            --outfile training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf \
+            --outtype f16
+
+      - name: Build llama.cpp CPU tools
+        run: |
+          cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build llama.cpp/build --config Release -j 2 --target llama-cli llama-quantize
+
+      - name: Quantize GGUF to Q4_K_M
+        run: |
+          llama.cpp/build/bin/llama-quantize \
+            training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf \
+            training/output/yusuf-ai-pocket-ai/yusuf-ai-Q4_K_M.gguf Q4_K_M
+
+      - name: Validate GGUF with llama.cpp
+        run: |
+          llama.cpp/build/bin/llama-cli \
+            -m training/output/yusuf-ai-pocket-ai/yusuf-ai-Q4_K_M.gguf \
+            -p "Kullanıcı: Merhaba!\\nYusuf AI:" -n 32 --temp 0
+
+      - name: Remove large intermediate F16 file
+        run: rm training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf
+
+      - name: Upload Pocket AI model artifact
         uses: actions/upload-artifact@v4
         with:
-          name: yusuf-ai-10m-cpu
-          path: training/output/yusuf-ai-10m/
+          name: yusuf-ai-pocket-ai-gguf
+          path: training/output/yusuf-ai-pocket-ai/
           if-no-files-found: error
           retention-days: 30
