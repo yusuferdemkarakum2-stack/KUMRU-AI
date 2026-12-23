@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, LlamaTokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL = ROOT / "training/output/yusuf-ai-pocket-ai"
@@ -15,7 +15,7 @@ def main():
     parser.add_argument("--max-new-tokens", type=int, default=64)
     args = parser.parse_args()
 
-    tokenizer = AutoTokenizer.from_pretrained(args.model)
+    tokenizer = LlamaTokenizer.from_pretrained(args.model, legacy=True)
     model = AutoModelForCausalLM.from_pretrained(args.model).to("cpu")
     model.eval()
     prompt = f"Kullanıcı: {args.prompt.strip()}\\nYusuf AI:"
