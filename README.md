@@ -5,7 +5,7 @@ Türkçe odaklı, CPU üzerinde küçük bir dil modeli eğitme deneyi. Güncel 
 ## Yusuf AI — Llama / Pocket AI
 
 - Hugging Face Transformers içinde standart `LlamaForCausalLM` mimarisi.
-- Byte-level BPE tokenizer; Türkçe karakterleri destekler.
+- SentencePiece BPE tokenizer; Türkçe karakterleri destekler.
 - Eğitim CPU üzerinde, NVIDIA/CUDA gerektirmeden yapılır.
 - llama.cpp ile GGUF'e dönüştürülür ve `Q4_K_M` olarak sıkıştırılır.
 - Çıktı hedefi: Pocket AI gibi GGUF + llama.cpp tabanlı uygulamalarda içe aktarılabilen model.
