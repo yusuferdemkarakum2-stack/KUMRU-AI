@@ -32,6 +32,13 @@ jobs:
       - name: Train supervised Yusuf AI from random initialization on CPU
         run: |
           python training/from_scratch/train.py --steps "${{ inputs.steps }}"
+      - name: Smoke test Turkish responses
+        run: |
+          OUT="training/output/yusuf-ai-10m/sample_responses.txt"
+          python training/from_scratch/generate.py --prompt "Merhaba!" --greedy >> "$OUT"
+          python training/from_scratch/generate.py --prompt "CPU nedir?" --greedy >> "$OUT"
+          python training/from_scratch/generate.py --prompt "2 + 2 kaç eder?" --greedy >> "$OUT"
+          python training/from_scratch/generate.py --prompt "Python'da fonksiyon nasıl tanımlanır?" --greedy >> "$OUT"
       - name: Upload model checkpoint
         uses: actions/upload-artifact@v4
         with:
