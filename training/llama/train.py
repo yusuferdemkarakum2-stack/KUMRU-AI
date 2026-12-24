@@ -96,7 +96,7 @@ def main():
     parser.add_argument("--steps", type=int, default=3000)
     parser.add_argument("--seq-len", type=int, default=384)
     parser.add_argument("--batch-size", type=int, default=4)
-    parser.add_argument("--vocab-size", type=int, default=768)
+    parser.add_argument("--vocab-size", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=43)
     args = parser.parse_args()
 
