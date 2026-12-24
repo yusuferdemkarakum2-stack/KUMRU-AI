@@ -2,14 +2,20 @@ name: Train Yusuf AI on CPU and build Pocket AI GGUF
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: yusuf-ai-cpu-training
+  cancel-in-progress: false
+
 jobs:
   train-and-build:
+    name: Train, convert and test Yusuf AI
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -27,14 +33,21 @@ jobs:
           pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install transformers==4.48.3 tokenizers==0.21.0 safetensors sentencepiece protobuf==5.29.3 numpy gguf huggingface_hub peft==0.14.0 accelerate==1.2.1
 
+      - name: Verify training files
+        run: |
+          test -f training/train_yusuf_lora.py
+          test -f training/yusuf_identity.jsonl
+          test -f training/seed.jsonl
+          test -f training/qa_pairs.jsonl
+          python -m py_compile training/train_yusuf_lora.py
+
       - name: Train Yusuf AI identity and Turkish responses on CPU
         env:
           CUDA_VISIBLE_DEVICES: ""
           TOKENIZERS_PARALLELISM: "false"
-        run: |
-          python training/train_yusuf_lora.py
+        run: python training/train_yusuf_lora.py
 
-      - name: Merge the trained Yusuf AI adapter into Qwen base model
+      - name: Merge the trained adapter into Qwen base model
         env:
           CUDA_VISIBLE_DEVICES: ""
         run: |
@@ -45,7 +58,9 @@ jobs:
           base = "Qwen/Qwen2.5-0.5B-Instruct"
           adapter = "training/output/yusuf-ai-lora"
           out = "training/output/yusuf-ai-merged"
-          model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=torch.float32, low_cpu_mem_usage=True)
+          model = AutoModelForCausalLM.from_pretrained(
+              base, torch_dtype=torch.float32, low_cpu_mem_usage=True
+          )
           tuned = PeftModel.from_pretrained(model, adapter)
           merged = tuned.merge_and_unload()
           merged.save_pretrained(out, safe_serialization=True, max_shard_size="2GB")
@@ -53,15 +68,14 @@ jobs:
           print("Birleştirilmiş Yusuf AI modeli kaydedildi.")
           PY
 
-      - name: Get llama.cpp
+      - name: Get llama.cpp and GGUF tools
         run: |
           git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
-          pip install -e ./llama.cpp/gguf-py
+          pip install ./llama.cpp/gguf-py
 
-      - name: Convert trained Yusuf AI to F16 GGUF
+      - name: Convert trained model to F16 GGUF
         run: |
-          python llama.cpp/convert_hf_to_gguf.py training/output/yusuf-ai-merged \
-            --outfile training/output/yusuf-ai-f16.gguf --outtype f16
+          python llama.cpp/convert_hf_to_gguf.py training/output/yusuf-ai-merged --outfile training/output/yusuf-ai-f16.gguf --outtype f16
 
       - name: Build llama.cpp CPU tools
         run: |
@@ -70,10 +84,9 @@ jobs:
 
       - name: Quantize Yusuf AI to Q4_K_M
         run: |
-          llama.cpp/build/bin/llama-quantize training/output/yusuf-ai-f16.gguf \
-            training/output/yusuf-ai-Q4_K_M.gguf Q4_K_M
+          llama.cpp/build/bin/llama-quantize training/output/yusuf-ai-f16.gguf training/output/yusuf-ai-Q4_K_M.gguf Q4_K_M
 
-      - name: Test Yusuf AI identity using the final GGUF
+      - name: Test final GGUF
         shell: bash
         run: |
           PROMPT="$(cat <<'EOF'
@@ -84,51 +97,24 @@ jobs:
           <|im_start|>assistant
           EOF
           )"
-          llama.cpp/build/bin/llama-cli \
-            -m training/output/yusuf-ai-Q4_K_M.gguf \
-            -p "$PROMPT" -n 48 --temp 0.1 --top-p 0.8 \
-            --repeat-penalty 1.1 --no-display-prompt --log-disable \
-            > training/output/yusuf-ai-identity-test.txt 2>/dev/null
-          cat training/output/yusuf-ai-identity-test.txt
-          python - <<'PY'
-          from pathlib import Path
-          answer = Path("training/output/yusuf-ai-identity-test.txt").read_text(encoding="utf-8", errors="replace").strip()
-          if "yusuf" not in answer.lower():
-              raise SystemExit("Kimlik testi başarısız: model adını Yusuf AI olarak söylemedi.")
-          print("Yusuf AI kimlik testi geçti.")
-          PY
-
-      - name: Keep only final GGUF and test report
-        run: |
-          mkdir -p release
-          cp training/output/yusuf-ai-Q4_K_M.gguf release/
-          cp training/output/yusuf-ai-identity-test.txt release/
-      - name: Upload Yusuf AI GGUF
-        uses: actions/upload-artifact@v4
-        with:
-          name: yusuf-ai-cpu-trained-gguf
-          path: release/
-          if-no-files-found: error
-          retention-days: 30
-\n<|im_start|>system\nSen Yusuf AI\\x27sın. Türkçe ve doğal cevap ver.<|im_end|>\n<|im_start|>user\nAdın ne?<|im_end|>\n<|im_start|>assistant\n' \\
-            -n 48 --temp 0.1 --top-p 0.8 --repeat-penalty 1.1 \
-            --no-display-prompt > training/output/yusuf-ai-identity-test.txt 2>&1
+          llama.cpp/build/bin/llama-cli -m training/output/yusuf-ai-Q4_K_M.gguf -p "$PROMPT" -n 48 --temp 0.1 --top-p 0.8 --repeat-penalty 1.1 --no-display-prompt --log-disable > training/output/yusuf-ai-identity-test.txt 2>&1
           cat training/output/yusuf-ai-identity-test.txt
           python - <<'PY'
           from pathlib import Path
           import re
-          text = Path("training/output/yusuf-ai-identity-test.txt").read_text(encoding="utf-8", errors="replace")
-          text = re.sub(r"\\x1b\\[[0-9;]*[A-Za-z]", "", text)
-          if "yusuf" not in text.lower():
-              raise SystemExit("Kimlik testi başarısız: model adını Yusuf AI olarak söylemedi.")
+          answer = Path("training/output/yusuf-ai-identity-test.txt").read_text(encoding="utf-8", errors="replace")
+          answer = re.sub(r"\\x1b\\[[0-9;]*[A-Za-z]", "", answer)
+          if "yusuf" not in answer.lower():
+              raise SystemExit("Kimlik testi başarısız: model Yusuf AI adını söylemedi.")
           print("Yusuf AI kimlik testi geçti.")
           PY
 
-      - name: Keep only final GGUF and test report
+      - name: Prepare release files
         run: |
           mkdir -p release
           cp training/output/yusuf-ai-Q4_K_M.gguf release/
           cp training/output/yusuf-ai-identity-test.txt release/
+
       - name: Upload Yusuf AI GGUF
         uses: actions/upload-artifact@v4
         with:
