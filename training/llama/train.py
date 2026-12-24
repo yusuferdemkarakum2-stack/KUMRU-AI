@@ -109,17 +109,31 @@ def main():
 
     random.shuffle(pairs)
     val_count = max(2, len(pairs) // 10)
-    train_pairs, val_pairs = pairs[val_count:], pairs[:val_count]
+    base_train_pairs, val_pairs = pairs[val_count:], pairs[:val_count]
+
+    # Add prompt-form variations only to the training split. Validation remains
+    # untouched so paraphrases of the same answer cannot leak into validation.
+    train_pairs = []
+    prefixes = (
+        "Bunu açıklar mısın: ",
+        "Bana anlatır mısın: ",
+        "Kısaca bilgi verir misin: ",
+    )
+    for question, answer in base_train_pairs:
+        train_pairs.append((question, answer))
+        for prefix in prefixes:
+            train_pairs.append((prefix + question, answer))
+
     OUT.mkdir(parents=True, exist_ok=True)
-    tokenizer = train_tokenizer(pairs, args.vocab_size)
+    tokenizer = train_tokenizer(train_pairs, args.vocab_size)
 
     config = LlamaConfig(
         vocab_size=len(tokenizer),
-        hidden_size=256,
-        intermediate_size=768,
+        hidden_size=320,
+        intermediate_size=896,
         num_hidden_layers=6,
-        num_attention_heads=8,
-        num_key_value_heads=4,
+        num_attention_heads=10,
+        num_key_value_heads=5,
         max_position_embeddings=args.seq_len,
         rms_norm_eps=1e-5,
         rope_theta=10000.0,
@@ -132,7 +146,7 @@ def main():
     )
     model = LlamaForCausalLM(config).to("cpu")
     params = sum(p.numel() for p in model.parameters())
-    optimizer = torch.optim.AdamW(model.parameters(), lr=2e-4, weight_decay=0.02)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1.5e-4, weight_decay=0.02)
     train_encoded = [encode_pair(tokenizer, q, a, args.seq_len) for q, a in train_pairs]
     val_encoded = [encode_pair(tokenizer, q, a, args.seq_len) for q, a in val_pairs]
 
@@ -173,14 +187,16 @@ def main():
         "architectures": ["LlamaForCausalLM"],
         "parameters": params,
         "training_steps": args.steps,
-        "training_examples": len(train_pairs),
+        "training_examples_after_safe_prompt_augmentation": len(train_pairs),
+        "base_training_examples": len(base_train_pairs),
         "validation_examples": len(val_pairs),
-        "total_examples": len(pairs),
+        "total_unique_examples": len(pairs),
+        "vocab_size_requested": args.vocab_size,
         "language": "Turkish",
         "training_method": "from-scratch-supervised-causal-lm",
         "tokenization": "sentencepiece-bpe",
         "pocket_ai_target": "GGUF / llama.cpp / Llama architecture",
-        "quality_note": "Tiny experimental model; quality depends strongly on dataset size and training.",
+        "quality_note": "Experimental 10M-class model; prompt augmentation does not replace a larger curated corpus."
     }
     (OUT / "yusuf-ai-metadata.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8"
