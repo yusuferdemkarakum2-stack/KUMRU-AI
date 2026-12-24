@@ -76,7 +76,33 @@ jobs:
         run: |
           llama.cpp/build/bin/llama-cli \
             -m training/output/yusuf-ai-Q4_K_M.gguf \
-            -p $'\\n<|im_start|>system\\nSen Yusuf AI\x27sın. Türkçe ve doğal cevap ver.<|im_end|>\\n<|im_start|>user\\nAdın ne?<|im_end|>\\n<|im_start|>assistant\\n' \
+            -p 
+            -n 48 --temp 0.1 --top-p 0.8 --repeat-penalty 1.1 \
+            --no-display-prompt --log-disable > training/output/yusuf-ai-identity-test.txt 2>/dev/null
+          cat training/output/yusuf-ai-identity-test.txt
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          text = Path("training/output/yusuf-ai-identity-test.txt").read_text(encoding="utf-8", errors="replace")
+          text = re.sub(r"\\x1b\\[[0-9;]*[A-Za-z]", "", text)
+          if "yusuf" not in text.lower():
+              raise SystemExit("Kimlik testi başarısız: model adını Yusuf AI olarak söylemedi.")
+          print("Yusuf AI kimlik testi geçti.")
+          PY
+
+      - name: Keep only final GGUF and test report
+        run: |
+          mkdir -p release
+          cp training/output/yusuf-ai-Q4_K_M.gguf release/
+          cp training/output/yusuf-ai-identity-test.txt release/
+      - name: Upload Yusuf AI GGUF
+        uses: actions/upload-artifact@v4
+        with:
+          name: yusuf-ai-cpu-trained-gguf
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+\n<|im_start|>system\nSen Yusuf AI\\x27sın. Türkçe ve doğal cevap ver.<|im_end|>\n<|im_start|>user\nAdın ne?<|im_end|>\n<|im_start|>assistant\n' \\
             -n 48 --temp 0.1 --top-p 0.8 --repeat-penalty 1.1 \
             --no-display-prompt > training/output/yusuf-ai-identity-test.txt 2>&1
           cat training/output/yusuf-ai-identity-test.txt
