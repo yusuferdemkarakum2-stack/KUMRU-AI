@@ -80,7 +80,14 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          PROMPT=$'<|im_start|>system\\nSen Yusuf AI\'sın. Türkçe, açık ve doğru cevap ver.<|im_end|>\\n<|im_start|>user\\nMerhaba! Kendini bir cümleyle tanıt.<|im_end|>\\n<|im_start|>assistant\\n'
+          PROMPT="$(cat <<'EOF'
+          <|im_start|>system
+          Sen Yusuf AI'sın. Türkçe, açık ve doğru cevap ver.<|im_end|>
+          <|im_start|>user
+          Merhaba! Kendini bir cümleyle tanıt.<|im_end|>
+          <|im_start|>assistant
+          EOF
+          )"
           llama.cpp/build/bin/llama-cli \
             -m training/output/yusuf-ai-pocket-ai/yusuf-ai-Q4_K_M.gguf \
             -p "$PROMPT" -n 64 --temp 0.2 --top-p 0.8 \
@@ -91,12 +98,12 @@ jobs:
           from pathlib import Path
           import re
           text = Path("training/output/yusuf-ai-pocket-ai/smoke-test.txt").read_text(encoding="utf-8", errors="replace")
-          text = re.sub(r"\\x1b\\[[0-9;]*[A-Za-z]", "", text)
+          text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text)
           lines = [x.strip() for x in text.splitlines() if x.strip()]
           content = " ".join(x for x in lines if not any(k in x.lower() for k in ("build", "model", "available commands", "load time", "eval time", "prompt eval")))
           if len(content) < 12:
               raise SystemExit("GGUF test failed: generated answer is empty or too short.")
-          words = re.findall(r"\\w+", content.lower())
+          words = re.findall(r"\w+", content.lower())
           if len(words) >= 12 and len(set(words)) <= 3:
               raise SystemExit("GGUF test failed: output is highly repetitive.")
           print("GGUF cevap testi geçti.")
@@ -105,8 +112,8 @@ jobs:
       - name: Remove large intermediate F16 file and source weights
         run: |
           rm training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf
-          find training/output/yusuf-ai-pocket-ai -maxdepth 1 -type f \\
-            ! -name 'yusuf-ai-Q4_K_M.gguf' \\
+          find training/output/yusuf-ai-pocket-ai -maxdepth 1 -type f \
+            ! -name 'yusuf-ai-Q4_K_M.gguf' \
             ! -name 'smoke-test.txt' -delete
 
       - name: Upload Pocket AI GGUF artifact
