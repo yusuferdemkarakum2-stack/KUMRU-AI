@@ -69,10 +69,19 @@ jobs:
             training/output/yusuf-ai-pocket-ai/yusuf-ai-Q4_K_M.gguf Q4_K_M
 
       - name: Validate GGUF with llama.cpp
+        shell: bash
         run: |
-          llama.cpp/build/bin/llama-cli \
+          set +e
+          OUTPUT=$(llama.cpp/build/bin/llama-cli \
             -m training/output/yusuf-ai-pocket-ai/yusuf-ai-Q4_K_M.gguf \
-            -p "Kullanıcı: Merhaba!\\nYusuf AI:" -n 32 --temp 0
+            -p "Kullanıcı: Merhaba!\\nYusuf AI:" -n 32 --temp 0 2>&1)
+          STATUS=$?
+          set -e
+          printf '%s\\n' "$OUTPUT"
+          if [ "$STATUS" -ne 0 ] || printf '%s' "$OUTPUT" | grep -Eqi 'Error:|unordered_map|out_of_range|failed to tokenize'; then
+            echo "GGUF tokenization/inference validation failed."
+            exit 1
+          fi
 
       - name: Remove large intermediate F16 file
         run: rm training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf
