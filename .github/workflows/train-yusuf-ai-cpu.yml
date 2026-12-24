@@ -1,6 +1,8 @@
 name: Train Yusuf AI on CPU and build Pocket AI GGUF
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
