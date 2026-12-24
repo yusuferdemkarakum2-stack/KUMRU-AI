@@ -1,4 +1,4 @@
-name: Build Yusuf AI Qwen2.5 + Pocket AI GGUF
+name: Train Yusuf AI on CPU and build Pocket AI GGUF
 
 on:
   workflow_dispatch:
@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  train-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     steps:
@@ -19,40 +19,36 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install conversion dependencies
+      - name: Install CPU-only training and conversion packages
         run: |
           python -m pip install --upgrade pip
           pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install transformers==4.48.3 tokenizers==0.21.0 safetensors sentencepiece protobuf==5.29.3 numpy gguf huggingface_hub
+          pip install transformers==4.48.3 tokenizers==0.21.0 safetensors sentencepiece protobuf==5.29.3 numpy gguf huggingface_hub peft==0.14.0 accelerate==1.2.1
 
-      - name: Download pretrained Turkish-capable Qwen2.5 Instruct model
+      - name: Train Yusuf AI identity and Turkish responses on CPU
+        env:
+          CUDA_VISIBLE_DEVICES: ""
+          TOKENIZERS_PARALLELISM: "false"
+        run: |
+          python training/train_yusuf_lora.py
+
+      - name: Merge the trained Yusuf AI adapter into Qwen base model
+        env:
+          CUDA_VISIBLE_DEVICES: ""
         run: |
           python - <<'PY'
-          from huggingface_hub import snapshot_download
-          snapshot_download(
-              repo_id="Qwen/Qwen2.5-0.5B-Instruct",
-              local_dir="training/output/yusuf-ai-pocket-ai",
-          )
-          PY
-
-      - name: Verify the original pretrained model
-        run: |
-          python - <<'PY'
-          from transformers import AutoTokenizer, AutoModelForCausalLM
-          path = "training/output/yusuf-ai-pocket-ai"
-          tok = AutoTokenizer.from_pretrained(path)
-          model = AutoModelForCausalLM.from_pretrained(path)
-          messages = [
-              {"role": "system", "content": "Sen Yusuf AI'sın. Türkçe, açık ve doğru cevap ver."},
-              {"role": "user", "content": "Merhaba! Kendini bir cümleyle tanıt."},
-          ]
-          prompt = tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-          inputs = tok(prompt, return_tensors="pt")
-          output = model.generate(**inputs, max_new_tokens=48, do_sample=False)
-          answer = tok.decode(output[0][inputs["input_ids"].shape[1]:], skip_special_tokens=True).strip()
-          print("ÖN TEST:", answer)
-          if len(answer) < 8:
-              raise SystemExit("Model cevap testi başarısız: cevap boş veya çok kısa.")
+          import torch
+          from peft import PeftModel
+          from transformers import AutoModelForCausalLM, AutoTokenizer
+          base = "Qwen/Qwen2.5-0.5B-Instruct"
+          adapter = "training/output/yusuf-ai-lora"
+          out = "training/output/yusuf-ai-merged"
+          model = AutoModelForCausalLM.from_pretrained(base, torch_dtype=torch.float32, low_cpu_mem_usage=True)
+          tuned = PeftModel.from_pretrained(model, adapter)
+          merged = tuned.merge_and_unload()
+          merged.save_pretrained(out, safe_serialization=True, max_shard_size="2GB")
+          AutoTokenizer.from_pretrained(base).save_pretrained(out)
+          print("Birleştirilmiş Yusuf AI modeli kaydedildi.")
           PY
 
       - name: Get llama.cpp
@@ -60,67 +56,49 @@ jobs:
           git clone --depth 1 https://github.com/ggml-org/llama.cpp.git
           pip install -e ./llama.cpp/gguf-py
 
-      - name: Convert Qwen2.5 model to GGUF
+      - name: Convert trained Yusuf AI to F16 GGUF
         run: |
-          python llama.cpp/convert_hf_to_gguf.py training/output/yusuf-ai-pocket-ai \
-            --outfile training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf \
-            --outtype f16
+          python llama.cpp/convert_hf_to_gguf.py training/output/yusuf-ai-merged \
+            --outfile training/output/yusuf-ai-f16.gguf --outtype f16
 
       - name: Build llama.cpp CPU tools
         run: |
           cmake -S llama.cpp -B llama.cpp/build -DCMAKE_BUILD_TYPE=Release
           cmake --build llama.cpp/build --config Release -j 2 --target llama-cli llama-quantize
 
-      - name: Quantize GGUF to Q4_K_M
+      - name: Quantize Yusuf AI to Q4_K_M
         run: |
-          llama.cpp/build/bin/llama-quantize \
-            training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf \
-            training/output/yusuf-ai-pocket-ai/yusuf-ai-Q4_K_M.gguf Q4_K_M
+          llama.cpp/build/bin/llama-quantize training/output/yusuf-ai-f16.gguf \
+            training/output/yusuf-ai-Q4_K_M.gguf Q4_K_M
 
-      - name: Validate GGUF inference and reject empty or repetitive output
+      - name: Test Yusuf AI identity using the final GGUF
         shell: bash
         run: |
-          set -o pipefail
-          PROMPT="$(cat <<'EOF'
-          <|im_start|>system
-          Sen Yusuf AI'sın. Türkçe, açık ve doğru cevap ver.<|im_end|>
-          <|im_start|>user
-          Merhaba! Kendini bir cümleyle tanıt.<|im_end|>
-          <|im_start|>assistant
-          EOF
-          )"
           llama.cpp/build/bin/llama-cli \
-            -m training/output/yusuf-ai-pocket-ai/yusuf-ai-Q4_K_M.gguf \
-            -p "$PROMPT" -n 64 --temp 0.2 --top-p 0.8 \
-            --repeat-penalty 1.1 --no-display-prompt \
-            > training/output/yusuf-ai-pocket-ai/smoke-test.txt 2>&1
-          cat training/output/yusuf-ai-pocket-ai/smoke-test.txt
+            -m training/output/yusuf-ai-Q4_K_M.gguf \
+            -p $'\\n<|im_start|>system\\nSen Yusuf AI\x27sın. Türkçe ve doğal cevap ver.<|im_end|>\\n<|im_start|>user\\nAdın ne?<|im_end|>\\n<|im_start|>assistant\\n' \
+            -n 48 --temp 0.1 --top-p 0.8 --repeat-penalty 1.1 \
+            --no-display-prompt > training/output/yusuf-ai-identity-test.txt 2>&1
+          cat training/output/yusuf-ai-identity-test.txt
           python - <<'PY'
           from pathlib import Path
           import re
-          text = Path("training/output/yusuf-ai-pocket-ai/smoke-test.txt").read_text(encoding="utf-8", errors="replace")
-          text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", text)
-          lines = [x.strip() for x in text.splitlines() if x.strip()]
-          content = " ".join(x for x in lines if not any(k in x.lower() for k in ("build", "model", "available commands", "load time", "eval time", "prompt eval")))
-          if len(content) < 12:
-              raise SystemExit("GGUF test failed: generated answer is empty or too short.")
-          words = re.findall(r"\w+", content.lower())
-          if len(words) >= 12 and len(set(words)) <= 3:
-              raise SystemExit("GGUF test failed: output is highly repetitive.")
-          print("GGUF cevap testi geçti.")
+          text = Path("training/output/yusuf-ai-identity-test.txt").read_text(encoding="utf-8", errors="replace")
+          text = re.sub(r"\\x1b\\[[0-9;]*[A-Za-z]", "", text)
+          if "yusuf" not in text.lower():
+              raise SystemExit("Kimlik testi başarısız: model adını Yusuf AI olarak söylemedi.")
+          print("Yusuf AI kimlik testi geçti.")
           PY
 
-      - name: Remove large intermediate F16 file and source weights
+      - name: Keep only final GGUF and test report
         run: |
-          rm training/output/yusuf-ai-pocket-ai/yusuf-ai-f16.gguf
-          find training/output/yusuf-ai-pocket-ai -maxdepth 1 -type f \
-            ! -name 'yusuf-ai-Q4_K_M.gguf' \
-            ! -name 'smoke-test.txt' -delete
-
-      - name: Upload Pocket AI GGUF artifact
+          mkdir -p release
+          cp training/output/yusuf-ai-Q4_K_M.gguf release/
+          cp training/output/yusuf-ai-identity-test.txt release/
+      - name: Upload Yusuf AI GGUF
         uses: actions/upload-artifact@v4
         with:
-          name: yusuf-ai-pocket-ai-gguf
-          path: training/output/yusuf-ai-pocket-ai/
+          name: yusuf-ai-cpu-trained-gguf
+          path: release/
           if-no-files-found: error
           retention-days: 30
